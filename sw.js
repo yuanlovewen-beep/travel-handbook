@@ -1,4 +1,4 @@
-const CACHE_NAME = "travel-handbook-v2";
+const CACHE_NAME = "travel-handbook-v3";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
