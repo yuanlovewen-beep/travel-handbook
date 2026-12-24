@@ -1,0 +1,25 @@
+{
+  "name": "旅途手帳｜通用旅遊行程模板",
+  "short_name": "旅途手帳",
+  "description": "溫柔手繪手帳風的通用旅遊行程規劃、記帳、行李清單與旅伴共編小工具",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6f8fa",
+  "theme_color": "#3b82b6",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
