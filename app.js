@@ -240,23 +240,42 @@
     });
   }
 
-  async function switchTripByApi(apiUrl, tripTitle) {
-    const cleanUrl = String(apiUrl || "").trim();
-    if (!cleanUrl || !/^https:\/\/script\.google\.com\//i.test(cleanUrl)) {
-      toast("無效的旅遊試算表網址", "error");
+  async function switchTrip(trip) {
+    const t = typeof trip === "string" ? { apiUrl: trip } : (trip || {});
+    const cleanApi = String(t.apiUrl || "").trim();
+    const cleanSheetId = String(t.sheetId || "").trim();
+    const conn = window.TravelStorage.loadConnection();
+
+    // 優先使用「單一共用後端（hubUrl + sheetId）」模式；無 sheetId 則相容舊版 standalone apiUrl
+    const useUnified = Boolean(cleanSheetId && window.TravelStorage.isHubEnabled(conn));
+    if (!useUnified && (!cleanApi || !/^https:\/\/script\.google\.com\//i.test(cleanApi))) {
+      toast("這筆旅程尚未設定試算表 ID（sheetId）或 Web App 網址", "error");
       return false;
     }
-    const conn = window.TravelStorage.loadConnection();
-    if (conn.apiUrl !== cleanUrl) {
+
+    const changedTrip = useUnified
+      ? conn.sheetId !== cleanSheetId
+      : (conn.apiUrl !== cleanApi || Boolean(conn.sheetId));
+    if (changedTrip) {
       conn.authName = "";
       conn.authPin = "";
       conn.passcode = "";
     }
-    conn.apiUrl = cleanUrl;
+    if (useUnified) {
+      conn.sheetId = cleanSheetId;
+      conn.apiUrl = cleanApi || conn.hubUrl;
+    } else {
+      conn.sheetId = "";
+      conn.apiUrl = cleanApi;
+    }
     window.TravelStorage.saveConnection(conn);
     await syncFromCloud(false);
-    toast(`已切換至「${tripTitle || state.config.tripTitle || "旅程"}」`, "success");
+    toast(`已切換至「${t.title || state.config.tripTitle || "旅程"}」`, "success");
     return true;
+  }
+
+  async function switchTripByApi(apiUrl, tripTitle) {
+    return switchTrip({ apiUrl, title: tripTitle });
   }
 
   async function syncFromCloud(showToast) {
@@ -359,8 +378,9 @@
           // 若是全新裝置只帶了 ?hub=... 還沒選定任何旅程，自動載入第一筆（優先進行中）
           const latest = window.TravelStorage.loadConnection();
           if (!window.TravelStorage.isCloudEnabled(latest) && trips.length > 0) {
-            const first = trips.find((t) => t.status === "進行中" && t.apiUrl) || trips.find((t) => t.apiUrl);
-            if (first) switchTripByApi(first.apiUrl, first.title);
+            const first = trips.find((t) => t.status === "進行中" && (t.sheetId || t.apiUrl))
+              || trips.find((t) => t.sheetId || t.apiUrl);
+            if (first) switchTrip(first);
           }
         })
         .catch(() => {});
@@ -397,6 +417,7 @@
     setLocalTheme,
     applySyncResult,
     syncFromCloud,
+    switchTrip,
     switchTripByApi,
     toast,
     applyTheme,

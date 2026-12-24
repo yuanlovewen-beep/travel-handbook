@@ -27,6 +27,7 @@
       lastSyncedAt: "",
       hubUrl: "",
       hubPasscode: "",
+      sheetId: "",
       cachedTrips: []
     };
     try {
@@ -49,11 +50,21 @@
       const qName = params.get("user");
       const qHub = params.get("hub");
       const qHubCode = params.get("hubCode");
+      const qSheetId = params.get("sheetId");
       let changed = false;
 
       if (qHub && /^https:\/\/script\.google\.com\//i.test(qHub)) {
         conn.hubUrl = qHub.trim();
         if (qHubCode != null) conn.hubPasscode = qHubCode;
+        changed = true;
+      }
+      if (qSheetId && /^[A-Za-z0-9_-]{20,}$/.test(qSheetId.trim())) {
+        if (conn.sheetId !== qSheetId.trim()) {
+          conn.authName = "";
+          conn.authPin = "";
+        }
+        conn.sheetId = qSheetId.trim();
+        if (conn.hubUrl && !qApi) conn.apiUrl = conn.hubUrl;
         changed = true;
       }
       if (qApi && /^https:\/\/script\.google\.com\//i.test(qApi)) {
@@ -63,6 +74,7 @@
           conn.authPin = "";
         }
         conn.apiUrl = qApi.trim();
+        if (!qSheetId) conn.sheetId = "";
         if (qCode != null) conn.passcode = qCode;
         if (qName != null) conn.authName = qName;
         changed = true;
@@ -124,7 +136,16 @@
 
   function isCloudEnabled(conn) {
     const c = conn || loadConnection();
-    return Boolean(c.apiUrl && /^https:\/\/script\.google\.com\//i.test(c.apiUrl));
+    const hasApi = Boolean(c.apiUrl && /^https:\/\/script\.google\.com\//i.test(c.apiUrl));
+    const hasHubTrip = Boolean(c.sheetId && c.hubUrl && /^https:\/\/script\.google\.com\//i.test(c.hubUrl));
+    return hasApi || hasHubTrip;
+  }
+
+  function resolveEndpoint_(c) {
+    if (c.sheetId && c.hubUrl && /^https:\/\/script\.google\.com\//i.test(c.hubUrl)) {
+      return c.hubUrl;
+    }
+    return c.apiUrl || "";
   }
 
   function makeAuthError(json) {
@@ -138,15 +159,19 @@
 
   async function apiGet(action, conn) {
     const c = conn || loadConnection();
-    const sep = c.apiUrl.includes("?") ? "&" : "?";
-    const qs = new URLSearchParams({
+    const endpoint = resolveEndpoint_(c);
+    const sep = endpoint.includes("?") ? "&" : "?";
+    const paramsObj = {
       action,
       passcode: c.passcode || "",
+      hubPasscode: c.hubPasscode || "",
       authName: c.authName || "",
       authPin: c.authPin || "",
       _t: String(Date.now())
-    });
-    const url = `${c.apiUrl}${sep}${qs.toString()}`;
+    };
+    if (c.sheetId && endpoint === c.hubUrl) paramsObj.sheetId = c.sheetId;
+    const qs = new URLSearchParams(paramsObj);
+    const url = `${endpoint}${sep}${qs.toString()}`;
     const res = await fetch(url, { method: "GET", redirect: "follow" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = await res.json();
@@ -156,12 +181,16 @@
 
   async function apiPost(payload, conn) {
     const c = conn || loadConnection();
-    const body = JSON.stringify(Object.assign({}, payload, {
+    const endpoint = resolveEndpoint_(c);
+    const extra = {
       passcode: c.passcode || "",
+      hubPasscode: c.hubPasscode || "",
       authName: c.authName || "",
       authPin: c.authPin || ""
-    }));
-    const res = await fetch(c.apiUrl, {
+    };
+    if (c.sheetId && endpoint === c.hubUrl) extra.sheetId = c.sheetId;
+    const body = JSON.stringify(Object.assign({}, payload, extra));
+    const res = await fetch(endpoint, {
       method: "POST",
       redirect: "follow",
       headers: { "Content-Type": "text/plain;charset=utf-8" },

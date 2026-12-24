@@ -1381,11 +1381,14 @@
         return;
       }
       box.innerHTML = trips.map((t) => {
-        const isCurrent = Boolean(conn.apiUrl && t.apiUrl && conn.apiUrl === t.apiUrl);
+        const isCurrent = Boolean(
+          (conn.sheetId && t.sheetId && conn.sheetId === t.sheetId) ||
+          (!conn.sheetId && conn.apiUrl && t.apiUrl && conn.apiUrl === t.apiUrl)
+        );
         const dateText = [t.startDate, t.endDate].filter(Boolean).join(" ～ ");
         return `
           <div class="trip-dir-card ${isCurrent ? "active" : ""}" data-trip-id="${escapeHtml(t.id)}">
-            <div class="trip-dir-main" data-switch-url="${escapeHtml(t.apiUrl)}" data-switch-title="${escapeHtml(t.title)}">
+            <div class="trip-dir-main" data-switch-idx="${escapeHtml(t.id)}">
               <div class="trip-dir-title-row">
                 <span class="trip-dir-title">${escapeHtml(t.title || "未命名旅程")}</span>
                 <span class="trip-status-badge ${statusBadgeClass(t.status)}">${escapeHtml(t.status || "籌備中")}</span>
@@ -1399,29 +1402,30 @@
               </div>
             </div>
             <div class="trip-dir-actions">
-              <button type="button" class="btn btn-sm ${isCurrent ? "" : "btn-primary"}" data-switch-btn="${escapeHtml(t.apiUrl)}" data-switch-title="${escapeHtml(t.title)}">${isCurrent ? "重整" : "切換"}</button>
+              <button type="button" class="btn btn-sm ${isCurrent ? "" : "btn-primary"}" data-switch-btn="${escapeHtml(t.id)}">${isCurrent ? "重整" : "切換"}</button>
               ${window.TravelStorage.isHubEnabled(conn) ? `<button type="button" class="mini-action delete" data-del-trip="${escapeHtml(t.id)}" title="從總目錄移除">${window.TravelIcons.get("trash")}</button>` : ""}
             </div>
           </div>
         `;
       }).join("");
 
-      const handleSwitch = async (url, title) => {
-        if (!url) {
-          window.TravelApp.toast("這筆旅程尚未填入 Web App 網址", "warn");
+      const handleSwitchById = async (tripId) => {
+        const found = trips.find((x) => x.id === tripId);
+        if (!found || (!found.sheetId && !found.apiUrl)) {
+          window.TravelApp.toast("這筆旅程尚未填入 sheetId 或 Web App 網址", "warn");
           return;
         }
         closeModal();
-        await window.TravelApp.switchTripByApi(url, title);
+        await window.TravelApp.switchTrip(found);
       };
 
-      box.querySelectorAll("[data-switch-url]").forEach((el) => {
-        el.onclick = () => handleSwitch(el.dataset.switchUrl, el.dataset.switchTitle);
+      box.querySelectorAll("[data-switch-idx]").forEach((el) => {
+        el.onclick = () => handleSwitchById(el.dataset.switchIdx);
       });
       box.querySelectorAll("[data-switch-btn]").forEach((btn) => {
         btn.onclick = (e) => {
           e.stopPropagation();
-          handleSwitch(btn.dataset.switchBtn, btn.dataset.switchTitle);
+          handleSwitchById(btn.dataset.switchBtn);
         };
       });
       box.querySelectorAll("[data-del-trip]").forEach((btn) => {
@@ -1491,7 +1495,11 @@
               <input id="hubTripEnd" type="date" class="form-input" value="${escapeHtml(cfg.isSample ? "" : (cfg.endDate || ""))}" />
             </div>
             <div class="form-group full">
-              <label class="form-label">該趟試算表 Web App 網址（exec）</label>
+              <label class="form-label">試算表 ID（sheetId，推薦免部署！）</label>
+              <input id="hubTripSheetId" class="form-input" placeholder="貼上 Google 試算表網址或 ID 即可" value="${escapeHtml(conn.sheetId || "")}" />
+            </div>
+            <div class="form-group full">
+              <label class="form-label">或該趟獨立 Web App 網址（選填・舊版相容）</label>
               <input id="hubTripApi" type="url" class="form-input" placeholder="https://script.google.com/macros/s/.../exec" value="${escapeHtml(conn.apiUrl || "")}" />
             </div>
             <div class="form-group full">
@@ -1601,6 +1609,7 @@
             status: body.querySelector("#hubTripStatus").value,
             startDate: body.querySelector("#hubTripStart").value,
             endDate: body.querySelector("#hubTripEnd").value,
+            sheetId: body.querySelector("#hubTripSheetId").value.trim(),
             apiUrl: body.querySelector("#hubTripApi").value.trim(),
             note: body.querySelector("#hubTripNote").value.trim()
           };
@@ -1608,8 +1617,8 @@
             window.TravelApp.toast("請填寫旅程名稱", "warn");
             return;
           }
-          if (!/^https:\/\/script\.google\.com\//i.test(trip.apiUrl)) {
-            window.TravelApp.toast("請填寫有效的 Apps Script Web App 網址", "warn");
+          if (!trip.sheetId && !/^https:\/\/script\.google\.com\//i.test(trip.apiUrl)) {
+            window.TravelApp.toast("請填寫試算表 ID（sheetId）或 Web App 網址", "warn");
             return;
           }
           try {
