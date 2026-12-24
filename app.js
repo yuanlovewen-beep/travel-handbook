@@ -82,6 +82,8 @@
     const readonlyBanner = document.getElementById("readonlyBanner");
     if (readonlyBanner) readonlyBanner.hidden = !readonly;
 
+    const tripsBtn = document.getElementById("tripsBtn");
+    if (tripsBtn) tripsBtn.onclick = () => window.TravelModals.openTripsModal();
     const roleBtn = document.getElementById("roleBtn");
     const roleLabelEl = document.getElementById("roleLabel");
     if (roleBtn && roleLabelEl) {
@@ -229,6 +231,8 @@
   function hydrateIcons() {
     document.getElementById("brandStamp").innerHTML = I.get("stamp");
     document.getElementById("settingsIcon").innerHTML = I.get("settings");
+    const tripsIcon = document.getElementById("tripsIcon");
+    if (tripsIcon) tripsIcon.innerHTML = I.get("map");
     const roleIcon = document.getElementById("roleIcon");
     if (roleIcon) roleIcon.innerHTML = I.get("users");
     document.querySelectorAll(".tab-icon[data-icon]").forEach((el) => {
@@ -236,7 +240,30 @@
     });
   }
 
+  async function switchTripByApi(apiUrl, tripTitle) {
+    const cleanUrl = String(apiUrl || "").trim();
+    if (!cleanUrl || !/^https:\/\/script\.google\.com\//i.test(cleanUrl)) {
+      toast("無效的旅遊試算表網址", "error");
+      return false;
+    }
+    const conn = window.TravelStorage.loadConnection();
+    if (conn.apiUrl !== cleanUrl) {
+      conn.authName = "";
+      conn.authPin = "";
+      conn.passcode = "";
+    }
+    conn.apiUrl = cleanUrl;
+    window.TravelStorage.saveConnection(conn);
+    await syncFromCloud(false);
+    toast(`已切換至「${tripTitle || state.config.tripTitle || "旅程"}」`, "success");
+    return true;
+  }
+
   async function syncFromCloud(showToast) {
+    const conn = window.TravelStorage.loadConnection();
+    if (window.TravelStorage.isHubEnabled(conn)) {
+      window.TravelStorage.fetchHubTrips(conn).catch(() => {});
+    }
     if (!window.TravelStorage.isCloudEnabled()) {
       window.TravelModals.openSettingsModal();
       return;
@@ -267,6 +294,8 @@
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
 
+    const tripsBtn = document.getElementById("tripsBtn");
+    if (tripsBtn) tripsBtn.onclick = () => window.TravelModals.openTripsModal();
     const roleBtn = document.getElementById("roleBtn");
     if (roleBtn) roleBtn.onclick = () => window.TravelModals.openAuthModal();
     const readonlyLoginBtn = document.getElementById("readonlyLoginBtn");
@@ -324,6 +353,18 @@
     });
 
     const conn = window.TravelStorage.loadConnection();
+    if (window.TravelStorage.isHubEnabled(conn)) {
+      window.TravelStorage.fetchHubTrips(conn)
+        .then((trips) => {
+          // 若是全新裝置只帶了 ?hub=... 還沒選定任何旅程，自動載入第一筆（優先進行中）
+          const latest = window.TravelStorage.loadConnection();
+          if (!window.TravelStorage.isCloudEnabled(latest) && trips.length > 0) {
+            const first = trips.find((t) => t.status === "進行中" && t.apiUrl) || trips.find((t) => t.apiUrl);
+            if (first) switchTripByApi(first.apiUrl, first.title);
+          }
+        })
+        .catch(() => {});
+    }
     if (window.TravelStorage.isCloudEnabled(conn)) {
       window.TravelStorage.setStatus("syncing", "連線中…");
       window.TravelStorage.pullAll(conn)
@@ -356,6 +397,7 @@
     setLocalTheme,
     applySyncResult,
     syncFromCloud,
+    switchTripByApi,
     toast,
     applyTheme,
     switchTab,

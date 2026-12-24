@@ -2183,3 +2183,125 @@ body.is-readonly .spot-status-btn {
     break-inside: avoid;
   }
 }
+
+/* =========================================================
+   雲端旅程總目錄（切換旅程）樣式
+   ========================================================= */
+.trips-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--border-strong);
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+  flex-shrink: 0;
+}
+
+.trips-pill:hover {
+  background: var(--primary);
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.trips-pill svg {
+  width: 15px;
+  height: 15px;
+}
+
+.trip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.trip-dir-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.trip-dir-card.active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+.trip-dir-main {
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+}
+
+.trip-dir-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.trip-dir-title {
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.trip-dir-meta {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.trip-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.trip-status-badge.active {
+  background: var(--success-soft);
+  color: #24684b;
+}
+
+.trip-status-badge.planned {
+  background: var(--accent-soft);
+  color: #7d5813;
+}
+
+.trip-status-badge.done {
+  background: var(--surface-alt);
+  color: var(--text-muted);
+}
+
+.trip-dir-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .trips-label {
+    display: none;
+  }
+  .trips-pill {
+    padding: 7px;
+    width: 36px;
+    height: 36px;
+    justify-content: center;
+  }
+}

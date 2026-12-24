@@ -24,7 +24,10 @@
       passcode: "",
       authName: "",
       authPin: "",
-      lastSyncedAt: ""
+      lastSyncedAt: "",
+      hubUrl: "",
+      hubPasscode: "",
+      cachedTrips: []
     };
     try {
       const raw = localStorage.getItem(LS_CONN_KEY);
@@ -33,16 +36,26 @@
         if (parsed && typeof parsed === "object") {
           conn = Object.assign(conn, parsed);
           if (!conn.apiUrl) conn.apiUrl = DEFAULT_API_URL;
+          if (!Array.isArray(conn.cachedTrips)) conn.cachedTrips = [];
         }
       }
     } catch (_) {}
 
-    // 支援網址參數 ?api=...&code=... 自動帶入共編試算表
+    // 支援網址參數 ?api=...&code=...&hub=...&hubCode=... 自動帶入共編試算表／總目錄
     try {
       const params = new URLSearchParams(window.location.search);
       const qApi = params.get("api");
       const qCode = params.get("code");
       const qName = params.get("user");
+      const qHub = params.get("hub");
+      const qHubCode = params.get("hubCode");
+      let changed = false;
+
+      if (qHub && /^https:\/\/script\.google\.com\//i.test(qHub)) {
+        conn.hubUrl = qHub.trim();
+        if (qHubCode != null) conn.hubPasscode = qHubCode;
+        changed = true;
+      }
       if (qApi && /^https:\/\/script\.google\.com\//i.test(qApi)) {
         // 若換成別趟試算表網址，清除舊的登入資訊
         if (conn.apiUrl && conn.apiUrl !== qApi.trim()) {
@@ -52,8 +65,9 @@
         conn.apiUrl = qApi.trim();
         if (qCode != null) conn.passcode = qCode;
         if (qName != null) conn.authName = qName;
-        saveConnection(conn);
+        changed = true;
       }
+      if (changed) saveConnection(conn);
     } catch (_) {}
 
     return conn;
@@ -283,6 +297,94 @@
     URL.revokeObjectURL(url);
   }
 
+  function isHubEnabled(conn) {
+    const c = conn || loadConnection();
+    return Boolean(c.hubUrl && /^https:\/\/script\.google\.com\//i.test(c.hubUrl));
+  }
+
+  async function hubGet(action, conn) {
+    const c = conn || loadConnection();
+    const sep = c.hubUrl.includes("?") ? "&" : "?";
+    const qs = new URLSearchParams({
+      action,
+      passcode: c.hubPasscode || "",
+      _t: String(Date.now())
+    });
+    const res = await fetch(`${c.hubUrl}${sep}${qs.toString()}`, { method: "GET", redirect: "follow" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    if (!json.ok) {
+      const err = new Error(json.error || "總目錄連線失敗");
+      err.needsHubAuth = Boolean(json.needsHubAuth);
+      throw err;
+    }
+    return json;
+  }
+
+  async function hubPost(payload, conn) {
+    const c = conn || loadConnection();
+    const body = JSON.stringify(Object.assign({}, payload, {
+      passcode: c.hubPasscode || ""
+    }));
+    const res = await fetch(c.hubUrl, {
+      method: "POST",
+      redirect: "follow",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    if (!json.ok) {
+      const err = new Error(json.error || "總目錄寫入失敗");
+      err.needsHubAuth = Boolean(json.needsHubAuth);
+      throw err;
+    }
+    return json;
+  }
+
+  async function fetchHubTrips(conn) {
+    const c = conn || loadConnection();
+    if (!isHubEnabled(c)) return [];
+    const json = await hubGet("listTrips", c);
+    const trips = Array.isArray(json.trips) ? json.trips : [];
+    const latest = loadConnection();
+    latest.hubUrl = c.hubUrl;
+    latest.hubPasscode = c.hubPasscode || "";
+    latest.cachedTrips = trips;
+    saveConnection(latest);
+    return trips;
+  }
+
+  async function upsertHubTrip(trip, conn) {
+    const c = conn || loadConnection();
+    const json = await hubPost({ action: "upsertTrip", trip }, c);
+    const trips = Array.isArray(json.trips) ? json.trips : [];
+    const latest = loadConnection();
+    latest.cachedTrips = trips;
+    saveConnection(latest);
+    return trips;
+  }
+
+  async function deleteHubTrip(id, conn) {
+    const c = conn || loadConnection();
+    const json = await hubPost({ action: "deleteTrip", id }, c);
+    const trips = Array.isArray(json.trips) ? json.trips : [];
+    const latest = loadConnection();
+    latest.cachedTrips = trips;
+    saveConnection(latest);
+    return trips;
+  }
+
+  function buildHubShareUrl(conn) {
+    const c = conn || loadConnection();
+    const base = window.location.href.split("?")[0].split("#")[0];
+    if (!c.hubUrl) return base;
+    const params = new URLSearchParams();
+    params.set("hub", c.hubUrl);
+    if (c.hubPasscode) params.set("hubCode", c.hubPasscode);
+    return `${base}?${params.toString()}`;
+  }
+
   function buildShareUrl(conn, options) {
     const opts = options || {};
     const c = conn || loadConnection();
@@ -304,6 +406,11 @@
     saveLocalData,
     normalizeData,
     isCloudEnabled,
+    isHubEnabled,
+    fetchHubTrips,
+    upsertHubTrip,
+    deleteHubTrip,
+    buildHubShareUrl,
     apiGet,
     apiPost,
     pullAll,

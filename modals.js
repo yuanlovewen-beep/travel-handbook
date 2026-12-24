@@ -795,6 +795,10 @@
     const connSectionHtml = `
       <div class="settings-section">
         <h3 class="settings-section-title">${isOwner ? "5. " : ""}Google 試算表共編同步（Apps Script Web App）</h3>
+        <div style="margin-bottom:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+          <button type="button" class="btn btn-sm" id="openHubFromSettingsBtn">開啟「雲端旅程總目錄」切換／新增旅程</button>
+          <span class="form-hint" style="margin:0;">${window.TravelStorage.isHubEnabled(conn) ? "已綁定總目錄 ✅" : "尚未綁定總目錄（選填）"}</span>
+        </div>
         <div class="form-grid">
           <div class="form-group full">
             <label class="form-label">Web App 網址</label>
@@ -850,7 +854,15 @@
               window.TravelApp.setLocalTheme(draftTheme);
             };
           });
-          body.querySelector("#switchMemberBtn").onclick = () => { closeModal(); openAuthModal({ clearPin: true }); };
+          const hubFromSettings = body.querySelector("#openHubFromSettingsBtn");
+        if (hubFromSettings) {
+          hubFromSettings.onclick = () => {
+            closeModal();
+            openTripsModal();
+          };
+        }
+
+        body.querySelector("#switchMemberBtn").onclick = () => { closeModal(); openAuthModal({ clearPin: true }); };
           body.querySelector("#copyShareLinkBtn").onclick = async () => {
             const url = window.TravelStorage.buildShareUrl(conn);
             try {
@@ -1043,6 +1055,14 @@
           apiUrl: body.querySelector("#setApiUrl").value.trim(),
           passcode: body.querySelector("#setPasscode").value.trim()
         });
+
+        const hubFromSettings = body.querySelector("#openHubFromSettingsBtn");
+        if (hubFromSettings) {
+          hubFromSettings.onclick = () => {
+            closeModal();
+            openTripsModal();
+          };
+        }
 
         body.querySelector("#switchMemberBtn").onclick = () => {
           closeModal();
@@ -1338,6 +1358,278 @@
     `).join("");
   }
 
+  function openTripsModal() {
+    let conn = window.TravelStorage.loadConnection();
+    let trips = Array.isArray(conn.cachedTrips) ? conn.cachedTrips.slice() : [];
+    let showAddForm = false;
+
+    const statusBadgeClass = (s) => {
+      if (s === "進行中") return "active";
+      if (s === "已結束") return "done";
+      return "planned";
+    };
+
+    const renderTripCards = (container) => {
+      const box = container.querySelector("#hubTripList");
+      if (!box) return;
+      if (!trips.length) {
+        box.innerHTML = `<p class="form-hint" style="margin:4px 0 0;">${
+          window.TravelStorage.isHubEnabled(conn)
+            ? "目前總目錄還沒有登記旅程，按「+ 新增／登記旅程」把目前這趟加入吧！"
+            : "尚未綁定「雲端旅程總目錄」。請先在下方貼上總目錄的 Web App 網址並按「儲存並連線」，以後電腦每新增一趟新旅行，手機按重新整理就會自動出現！"
+        }</p>`;
+        return;
+      }
+      box.innerHTML = trips.map((t) => {
+        const isCurrent = Boolean(conn.apiUrl && t.apiUrl && conn.apiUrl === t.apiUrl);
+        const dateText = [t.startDate, t.endDate].filter(Boolean).join(" ～ ");
+        return `
+          <div class="trip-dir-card ${isCurrent ? "active" : ""}" data-trip-id="${escapeHtml(t.id)}">
+            <div class="trip-dir-main" data-switch-url="${escapeHtml(t.apiUrl)}" data-switch-title="${escapeHtml(t.title)}">
+              <div class="trip-dir-title-row">
+                <span class="trip-dir-title">${escapeHtml(t.title || "未命名旅程")}</span>
+                <span class="trip-status-badge ${statusBadgeClass(t.status)}">${escapeHtml(t.status || "籌備中")}</span>
+                ${isCurrent ? `<span class="tag">目前檢視</span>` : ""}
+              </div>
+              <div class="trip-dir-meta">
+                ${t.destination ? `${escapeHtml(t.destination)}` : ""}
+                ${t.destination && dateText ? " · " : ""}
+                ${dateText ? `${escapeHtml(dateText)}` : ""}
+                ${t.note ? `<br/>${escapeHtml(t.note)}` : ""}
+              </div>
+            </div>
+            <div class="trip-dir-actions">
+              <button type="button" class="btn btn-sm ${isCurrent ? "" : "btn-primary"}" data-switch-btn="${escapeHtml(t.apiUrl)}" data-switch-title="${escapeHtml(t.title)}">${isCurrent ? "重整" : "切換"}</button>
+              ${window.TravelStorage.isHubEnabled(conn) ? `<button type="button" class="mini-action delete" data-del-trip="${escapeHtml(t.id)}" title="從總目錄移除">${window.TravelIcons.get("trash")}</button>` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      const handleSwitch = async (url, title) => {
+        if (!url) {
+          window.TravelApp.toast("這筆旅程尚未填入 Web App 網址", "warn");
+          return;
+        }
+        closeModal();
+        await window.TravelApp.switchTripByApi(url, title);
+      };
+
+      box.querySelectorAll("[data-switch-url]").forEach((el) => {
+        el.onclick = () => handleSwitch(el.dataset.switchUrl, el.dataset.switchTitle);
+      });
+      box.querySelectorAll("[data-switch-btn]").forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          handleSwitch(btn.dataset.switchBtn, btn.dataset.switchTitle);
+        };
+      });
+      box.querySelectorAll("[data-del-trip]").forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const delId = btn.dataset.delTrip;
+          confirmDialog({
+            title: "從總目錄移除旅程",
+            message: "確定要從旅程清單移除這筆紀錄嗎？（原本該趟的 Google 試算表不會被刪除，仍可從雲端硬碟開啟。）",
+            confirmText: "移除紀錄",
+            danger: true,
+            onConfirm: async () => {
+              try {
+                trips = await window.TravelStorage.deleteHubTrip(delId, conn);
+                window.TravelApp.toast("已從總目錄移除", "success");
+                openTripsModal();
+              } catch (err) {
+                window.TravelApp.toast("移除失敗：" + err.message, "error");
+              }
+            }
+          });
+        };
+      });
+    };
+
+    const cfg = window.TravelApp.state.config || {};
+    openModal({
+      title: "我的旅程總目錄（一鍵切換）",
+      wide: true,
+      bodyHtml: `
+        <div class="settings-section">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+            <h3 class="settings-section-title" style="margin:0;">雲端旅程清單</h3>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              <button type="button" class="btn btn-sm" id="hubRefreshBtn">重新整理清單</button>
+              <button type="button" class="btn btn-sm btn-primary" id="hubToggleAddBtn">+ 新增／登記旅程</button>
+            </div>
+          </div>
+          <div class="trip-list" id="hubTripList"></div>
+        </div>
+
+        <div class="settings-section" id="hubAddFormWrap" hidden>
+          <h3 class="settings-section-title">登記旅程到雲端總目錄</h3>
+          <div class="form-grid">
+            <div class="form-group full">
+              <label class="form-label">旅程名稱</label>
+              <input id="hubTripTitle" class="form-input" placeholder="例如：2027 東京賞櫻 5 天" value="${escapeHtml(cfg.isSample ? "" : (cfg.tripTitle || ""))}" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">地點</label>
+              <input id="hubTripDest" class="form-input" placeholder="例如：日本東京" value="${escapeHtml(cfg.isSample ? "" : (cfg.destination || ""))}" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">狀態</label>
+              <select id="hubTripStatus" class="form-select">
+                <option value="進行中">進行中</option>
+                <option value="籌備中">籌備中</option>
+                <option value="已結束">已結束</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">出發日期</label>
+              <input id="hubTripStart" type="date" class="form-input" value="${escapeHtml(cfg.isSample ? "" : (cfg.startDate || ""))}" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">回程日期</label>
+              <input id="hubTripEnd" type="date" class="form-input" value="${escapeHtml(cfg.isSample ? "" : (cfg.endDate || ""))}" />
+            </div>
+            <div class="form-group full">
+              <label class="form-label">該趟試算表 Web App 網址（exec）</label>
+              <input id="hubTripApi" type="url" class="form-input" placeholder="https://script.google.com/macros/s/.../exec" value="${escapeHtml(conn.apiUrl || "")}" />
+            </div>
+            <div class="form-group full">
+              <label class="form-label">簡短備註（選填）</label>
+              <input id="hubTripNote" class="form-input" placeholder="例如：2 大 2 小・飯店連住 3 晚" />
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">
+            <button type="button" class="btn btn-sm" id="hubCancelAddBtn">收起</button>
+            <button type="button" class="btn btn-sm btn-primary" id="hubSaveTripBtn">儲存至總目錄</button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3 class="settings-section-title">總目錄連線設定（只需設定一次）</h3>
+          <div class="form-grid">
+            <div class="form-group full">
+              <label class="form-label">總目錄試算表 Web App 網址</label>
+              <input id="hubUrlInput" type="url" class="form-input" placeholder="https://script.google.com/macros/s/.../exec" value="${escapeHtml(conn.hubUrl || "")}" />
+            </div>
+            <div class="form-group full">
+              <label class="form-label">總目錄通行碼（選填，若有在 HubCode.gs 設定 PASSCODE）</label>
+              <input id="hubPassInput" type="password" class="form-input" placeholder="未設定可留空" value="${escapeHtml(conn.hubPasscode || "")}" />
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
+            <button type="button" class="btn btn-sm btn-primary" id="hubConnectBtn">儲存並連線總目錄</button>
+            <button type="button" class="btn btn-sm" id="hubCopyLinkBtn">複製手機總目錄連結 (?hub=...)</button>
+          </div>
+          <p class="form-hint" style="margin:8px 0 0;">※ 綁定總目錄後，以後在電腦把新旅程登記進【總目錄】試算表，手機 App 只要打開或點「重新整理清單」就會自動出現，免重裝、免重貼連結！</p>
+        </div>
+      `,
+      footerHtml: `<button type="button" class="btn" id="mCancel">關閉</button>`,
+      onMount(body, footer) {
+        footer.querySelector("#mCancel").onclick = closeModal;
+        renderTripCards(body);
+
+        const addWrap = body.querySelector("#hubAddFormWrap");
+        const toggleAdd = () => {
+          showAddForm = !showAddForm;
+          addWrap.hidden = !showAddForm;
+        };
+        body.querySelector("#hubToggleAddBtn").onclick = () => {
+          if (!window.TravelStorage.isHubEnabled(conn)) {
+            window.TravelApp.toast("請先在下方連線「總目錄 Web App 網址」", "warn");
+            return;
+          }
+          toggleAdd();
+        };
+        body.querySelector("#hubCancelAddBtn").onclick = () => {
+          showAddForm = false;
+          addWrap.hidden = true;
+        };
+
+        const doRefresh = async (silent) => {
+          if (!window.TravelStorage.isHubEnabled(conn)) {
+            if (!silent) window.TravelApp.toast("請先填入並連線總目錄 Web App 網址", "warn");
+            return;
+          }
+          try {
+            trips = await window.TravelStorage.fetchHubTrips(conn);
+            renderTripCards(body);
+            if (!silent) window.TravelApp.toast(`已更新旅程清單（共 ${trips.length} 筆）`, "success");
+          } catch (err) {
+            if (!silent) window.TravelApp.toast("讀取總目錄失敗：" + err.message, "error");
+          }
+        };
+
+        body.querySelector("#hubRefreshBtn").onclick = () => doRefresh(false);
+
+        body.querySelector("#hubConnectBtn").onclick = async () => {
+          const nextUrl = body.querySelector("#hubUrlInput").value.trim();
+          const nextCode = body.querySelector("#hubPassInput").value.trim();
+          conn.hubUrl = nextUrl;
+          conn.hubPasscode = nextCode;
+          window.TravelStorage.saveConnection(conn);
+          if (!nextUrl) {
+            trips = [];
+            renderTripCards(body);
+            window.TravelApp.toast("已清除總目錄連線", "success");
+            return;
+          }
+          await doRefresh(false);
+        };
+
+        body.querySelector("#hubCopyLinkBtn").onclick = async () => {
+          conn.hubUrl = body.querySelector("#hubUrlInput").value.trim();
+          conn.hubPasscode = body.querySelector("#hubPassInput").value.trim();
+          if (!window.TravelStorage.isHubEnabled(conn)) {
+            window.TravelApp.toast("請先貼上有效的總目錄 Web App 網址", "warn");
+            return;
+          }
+          window.TravelStorage.saveConnection(conn);
+          const url = window.TravelStorage.buildHubShareUrl(conn);
+          try {
+            await navigator.clipboard.writeText(url);
+            window.TravelApp.toast("已複製手機總目錄連結！", "success");
+          } catch (_) {
+            prompt("請複製以下總目錄連結：", url);
+          }
+        };
+
+        body.querySelector("#hubSaveTripBtn").onclick = async () => {
+          const trip = {
+            title: body.querySelector("#hubTripTitle").value.trim(),
+            destination: body.querySelector("#hubTripDest").value.trim(),
+            status: body.querySelector("#hubTripStatus").value,
+            startDate: body.querySelector("#hubTripStart").value,
+            endDate: body.querySelector("#hubTripEnd").value,
+            apiUrl: body.querySelector("#hubTripApi").value.trim(),
+            note: body.querySelector("#hubTripNote").value.trim()
+          };
+          if (!trip.title) {
+            window.TravelApp.toast("請填寫旅程名稱", "warn");
+            return;
+          }
+          if (!/^https:\/\/script\.google\.com\//i.test(trip.apiUrl)) {
+            window.TravelApp.toast("請填寫有效的 Apps Script Web App 網址", "warn");
+            return;
+          }
+          try {
+            trips = await window.TravelStorage.upsertHubTrip(trip, conn);
+            showAddForm = false;
+            addWrap.hidden = true;
+            renderTripCards(body);
+            window.TravelApp.toast("已登記至雲端旅程總目錄！", "success");
+          } catch (err) {
+            window.TravelApp.toast("登記失敗：" + err.message, "error");
+          }
+        };
+
+        if (window.TravelStorage.isHubEnabled(conn)) {
+          doRefresh(true);
+        }
+      }
+    });
+  }
+
   window.TravelModals = {
     openModal,
     closeModal,
@@ -1345,6 +1637,7 @@
     openLightbox,
     closeLightbox,
     openAuthModal,
+    openTripsModal,
     openFlightModal,
     openHotelModal,
     openItineraryModal,
