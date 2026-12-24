@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="sky">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#3b82b6" id="metaThemeColor" />
+  <title>旅途手帳｜通用旅遊行程模板</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Noto+Sans+TC:wght@400;500;600;700&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="paper-bg" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- 頂部手帳封面列 -->
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand-area">
+          <div class="brand-stamp" id="brandStamp" aria-hidden="true"></div>
+          <div class="brand-text">
+            <div class="brand-kicker" id="tripKicker">TRAVEL HANDBOOK</div>
+            <h1 class="trip-title" id="tripTitle">我的旅遊手帳</h1>
+            <div class="trip-meta" id="tripMeta"></div>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <button type="button" class="role-pill" id="roleBtn" title="切換成員身分／查看權限" hidden>
+            <span id="roleIcon"></span>
+            <span class="role-label" id="roleLabel">身分</span>
+          </button>
+          <button type="button" class="sync-pill" id="syncBtn" title="點擊立即同步 Google 試算表">
+            <span class="sync-dot" id="syncDot"></span>
+            <span class="sync-label" id="syncLabel">本機模式</span>
+          </button>
+          <button type="button" class="icon-btn" id="openSettingsBtn" title="設定與共編管理" aria-label="設定與共編管理">
+            <span id="settingsIcon"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 桌機版上方分頁導覽 -->
+      <nav class="tab-nav-desktop" aria-label="主分頁">
+        <button type="button" class="tab-btn active" data-tab="flights">
+          <span class="tab-icon" data-icon="plane"></span>
+          <span>航班住宿</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="itinerary">
+          <span class="tab-icon" data-icon="calendar"></span>
+          <span>每日行程</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="expenses">
+          <span class="tab-icon" data-icon="wallet"></span>
+          <span>記帳</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="packing">
+          <span class="tab-icon" data-icon="luggage"></span>
+          <span>行李準備</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="spots">
+          <span class="tab-icon" data-icon="pin"></span>
+          <span>打卡美食</span>
+        </button>
+      </nav>
+    </header>
+
+    <!-- 唯讀檢視提示橫幅 -->
+    <div class="readonly-banner" id="readonlyBanner" hidden>
+      <div class="readonly-banner-inner">
+        <span class="readonly-badge">僅供查看</span>
+        <span class="sample-text" id="readonlyText">目前為唯讀檢視模式（無法新增、編輯或刪除）。如需共編請切換帳號。</span>
+        <button type="button" class="btn btn-sm btn-ghost" id="readonlyLoginBtn">切換／登入</button>
+      </div>
+    </div>
+
+    <!-- 範例提示橫幅 -->
+    <div class="sample-banner" id="sampleBanner" hidden>
+      <div class="sample-banner-inner">
+        <span class="sample-badge">範例模板</span>
+        <span class="sample-text">目前顯示的是 <strong>[範例]</strong> 通用骨架資料，未包含真實航班或地址。可隨時修改或前往設定一鍵清空。</span>
+        <div class="sample-actions">
+          <button type="button" class="btn btn-sm btn-ghost" id="bannerSettingsBtn">串接試算表</button>
+          <button type="button" class="btn btn-sm btn-danger-soft" id="bannerClearBtn">清空範例</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 主內容區 -->
+    <main class="main-content" id="mainContent">
+      <section class="tab-panel active" id="panel-flights" data-panel="flights"></section>
+      <section class="tab-panel" id="panel-itinerary" data-panel="itinerary"></section>
+      <section class="tab-panel" id="panel-expenses" data-panel="expenses"></section>
+      <section class="tab-panel" id="panel-packing" data-panel="packing"></section>
+      <section class="tab-panel" id="panel-spots" data-panel="spots"></section>
+    </main>
+
+    <!-- 頁尾小裝飾 -->
+    <footer class="site-footer">
+      <div class="footer-line"></div>
+      <p id="footerNote">旅途愉快 · 資料自動儲存於本機，串接 Google 試算表後可與旅伴即時共編</p>
+    </footer>
+  </div>
+
+  <!-- 手機版底部導覽列 -->
+  <nav class="tab-nav-mobile" aria-label="手機主分頁">
+    <button type="button" class="tab-btn-m active" data-tab="flights">
+      <span class="tab-icon" data-icon="plane"></span>
+      <span>航班住宿</span>
+    </button>
+    <button type="button" class="tab-btn-m" data-tab="itinerary">
+      <span class="tab-icon" data-icon="calendar"></span>
+      <span>行程</span>
+    </button>
+    <button type="button" class="tab-btn-m" data-tab="expenses">
+      <span class="tab-icon" data-icon="wallet"></span>
+      <span>記帳</span>
+    </button>
+    <button type="button" class="tab-btn-m" data-tab="packing">
+      <span class="tab-icon" data-icon="luggage"></span>
+      <span>行李</span>
+    </button>
+    <button type="button" class="tab-btn-m" data-tab="spots">
+      <span class="tab-icon" data-icon="pin"></span>
+      <span>打卡美食</span>
+    </button>
+  </nav>
+
+  <!-- 通用彈窗容器 -->
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal-dialog" id="modalDialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modalTitle">標題</h2>
+        <button type="button" class="icon-btn icon-btn-sm" id="modalCloseBtn" aria-label="關閉">×</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-footer" id="modalFooter"></div>
+    </div>
+  </div>
+
+  <!-- 圖片放大檢視 -->
+  <div class="lightbox-backdrop" id="lightboxBackdrop" hidden>
+    <button type="button" class="lightbox-close" id="lightboxCloseBtn" aria-label="關閉圖片">×</button>
+    <figure class="lightbox-figure">
+      <img id="lightboxImg" src="" alt="預覽圖片" />
+      <figcaption id="lightboxCaption"></figcaption>
+    </figure>
+  </div>
+
+  <!-- 提示訊息 Toast -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <!-- 腳本載入（classic script，雙擊 index.html 本機也能正常執行） -->
+  <script src="icons.js"></script>
+  <script src="data.js"></script>
+  <script src="storage.js"></script>
+  <script src="modals.js"></script>
+  <script src="views.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

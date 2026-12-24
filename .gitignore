@@ -1,0 +1,12 @@
+# 系統暫存檔與本機開發工具
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.vscode/
+.idea/
+node_modules/
+
+# 避免誤上傳私人旅遊備份檔
+*_備份.json
+*_旅途手帳.json

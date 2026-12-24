@@ -1,0 +1,3 @@
+# Netlify 自動部署設定檔（零建置純靜態網頁）
+[build]
+  publish = "."
